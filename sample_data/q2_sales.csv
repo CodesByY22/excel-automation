@@ -1,0 +1,44 @@
+Order ID,Order Date,Product,Category,Customer,Region,Quantity,Unit Price,Total Amount
+HG-2030,2026-04-08,Stainless Counter Mat,Store Supplies,Oakridge Cafe,South,6,19.5,117.0
+HG-2037,2026-04-11,Wireless Barcode Scanner,Electronics,Coastal Roasters,East,3,64.99,194.97
+HG-2041,2026-04-11,LED Shelf Strip Kit,Lighting,Maple Street Bakery,West,2,54.0,108.0
+HG-2007,2026-04-13,Thermal Receipt Printer,Electronics,Pinecone Boutique,South,5,149.0,745.0
+HG-2012,2026-04-13,Wireless Barcode Scanner,Electronics,Greenleaf Market,North,1,64.99,64.99
+HG-2013,2026-04-13,Eco Bubble Mailers (50pk),Packaging,Riverbend Hardware,East,2,22.75,45.5
+HG-2038,2026-04-18,LED Shelf Strip Kit,Lighting,Harborview Books,North,5,54.0,270.0
+HG-2004,2026-04-21,Wireless Barcode Scanner,Electronics,Summit Fitness,South,6,64.99,389.94
+HG-2010,2026-04-21,Eco Bubble Mailers (50pk),Packaging,Coastal Roasters,East,6,22.75,136.5
+HG-2025,2026-04-24,Kraft Shipping Boxes (25pk),Packaging,Riverbend Hardware,North,3,28.0,84.0
+HG-2020,2026-04-26,LED Shelf Strip Kit,Lighting,Riverbend Hardware,North,6,54.0,324.0
+HG-2031,2026-04-29,Ceramic Display Tray,Merchandising,Riverbend Hardware,South,1,34.0,34.0
+HG-2002,2026-04-30,Thermal Receipt Printer,Electronics,Oakridge Cafe,North,4,149.0,596.0
+HG-2032,2026-04-30,Artisan Coffee Beans (1kg),Breakroom,Riverbend Hardware,East,6,26.0,156.0
+HG-2026,2026-05-03,LED Shelf Strip Kit,Lighting,Maple Street Bakery,South,7,54.0,
+HG-2009,2026-05-06,LED Shelf Strip Kit,Lighting,Sunset Provisions,North,6,54.0,324.0
+HG-2027,2026-05-06,Wireless Barcode Scanner,Electronics,Riverbend Hardware,West,1,64.99,64.99
+HG-2042,2026-05-10,Stainless Counter Mat,Store Supplies,Oakridge Cafe,South,5,19.5,97.5
+HG-2028,2026-05-11,Artisan Coffee Beans (1kg),Breakroom,Maple Street Bakery,North,5,26.0,130.0
+HG-2008,2026-05-16,Thermal Receipt Printer,Electronics,Maple Street Bakery,North,1,149.0,149.0
+HG-2017,2026-05-16,Artisan Coffee Beans (1kg),Breakroom,Oakridge Cafe,West,5,26.0,130.0
+HG-2036,2026-05-16,Ceramic Display Tray,Merchandising,Riverbend Hardware,West,1,34.0,34.0
+HG-2033,2026-05-18,Stainless Counter Mat,Store Supplies,Summit Fitness,West,4,19.5,78.0
+HG-2024,2026-05-19,Artisan Coffee Beans (1kg),Breakroom,Greenleaf Market,West,7,26.0,182.0
+HG-2040,2026-05-21,Label Sticker Rolls (10pk),Packaging,Pinecone Boutique,South,1,16.5,16.5
+HG-2003,2026-05-23,Ceramic Display Tray,Merchandising,Riverbend Hardware,South,6,34.0,204.0
+HG-2011,2026-05-23,Thermal Receipt Printer,Electronics,Coastal Roasters,West,1,149.0,149.0
+HG-2019,2026-05-24,Thermal Receipt Printer,Electronics,Summit Fitness,North,5,149.0,745.0
+HG-2022,2026-06-06,Wireless Barcode Scanner,Electronics,Summit Fitness,East,3,64.99,194.97
+HG-2001,2026-06-07,Ceramic Display Tray,Merchandising,,East,2,34.0,68.0
+HG-2005,2026-06-11,Thermal Receipt Printer,Electronics,Sunset Provisions,South,5,149.0,745.0
+HG-2006,2026-06-12,Label Sticker Rolls (10pk),Packaging,Coastal Roasters,South,5,16.5,82.5
+HG-2023,2026-06-14,Wireless Barcode Scanner,Electronics,Maple Street Bakery,East,7,64.99,454.93
+HG-2014,2026-06-17,Stainless Counter Mat,Store Supplies,Sunset Provisions,North,8,19.5,156.0
+HG-2015,2026-06-17,Artisan Coffee Beans (1kg),Breakroom,Greenleaf Market,West,6,26.0,156.0
+HG-2021,2026-06-19,Thermal Receipt Printer,Electronics,Harborview Books,North,3,149.0,447.0
+HG-2035,2026-06-20,Kraft Shipping Boxes (25pk),Packaging,Pinecone Boutique,South,3,28.0,84.0
+HG-2029,2026-06-23,POS Tablet Stand,Hardware,Riverbend Hardware,East,1,42.5,42.5
+HG-2034,2026-06-26,Ceramic Display Tray,Merchandising,Sunset Provisions,East,8,34.0,272.0
+HG-2016,2026-06-27,Artisan Coffee Beans (1kg),Breakroom,Summit Fitness,East,2,26.0,52.0
+HG-2018,2026-06-28,Wireless Barcode Scanner,Electronics,Summit Fitness,East,5,64.99,324.95
+HG-2039,2026-06-29,LED Shelf Strip Kit,Lighting,Sunset Provisions,East,4,54.0,216.0
+HG-2002,2026-04-30,Thermal Receipt Printer,Electronics,Oakridge Cafe,North,4,149.0,596.0

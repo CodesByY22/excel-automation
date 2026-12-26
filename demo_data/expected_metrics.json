@@ -1,0 +1,19 @@
+{
+  "company": "Verdant Home & Supply Co. (Fictional)",
+  "sales_files": [
+    "verdant_mumbai_oct_2026.xlsx",
+    "verdant_bengaluru_nov_2026.csv",
+    "verdant_delhi_dec_2026.xlsx"
+  ],
+  "expenses_file": "verdant_operating_expenses_q4.xlsx",
+  "inventory_file": "verdant_inventory_snapshot.xlsx",
+  "raw_total_rows": 112,
+  "exact_duplicate_rows": 3,
+  "rows_after_dedup": 109,
+  "unique_orders_after_dedup": 85,
+  "revenue_after_dedup_inr": 609047.0,
+  "gross_profit_after_dedup_inr": 253857.0,
+  "operating_expenses_inr": 94500.0,
+  "net_profit_after_dedup_inr": 159357.0,
+  "low_stock_products_lte_15": 5
+}

@@ -1,0 +1,45 @@
+# Virtual environments
+venv/
+.venv/
+env/
+
+# Python cache & build artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+Desktop.ini
+.vscode/
+.idea/
+
+# Environment variables & secrets
+.env
+.env.*
+.streamlit/secrets.toml
+*.pem
+*.key
+
+# Private / ad-hoc spreadsheets placed in repo root
+# (Fictional datasets inside demo_data/ and sample_data/ remain tracked.)
+/*.xlsx
+/*.xlsm
+/*.xls
+/*.csv
+
+# Local demo recordings & temporary outputs
+*.mp4
+*.webm
+tmp/
+exports/
+*.log

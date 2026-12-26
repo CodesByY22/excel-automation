@@ -1,0 +1,40 @@
+Order ID,Order Date,Customer Name,Product,Category,Quantity,Unit Selling Price,Unit Purchase Cost,Discount,Revenue,Payment Method,Payment Status,Amount Paid,Branch
+002001,07-11-2026,Kaveri Books,Linen Storage Basket,Organization,5,949.0,470.0,250.0,4495.0,Bank Transfer,Paid,4495.0,Bengaluru Indiranagar
+002002,08-11-2026,Monsoon Media,Mechanical Keyboard,Electronics,5,3499.0,2150.0,200.0,17295.0,Bank Transfer,Paid,17295.0,Bengaluru Indiranagar
+002003,04-11-2026,Kaveri Books,USB-C Docking Hub,Electronics,5,2799.0,1680.0,0.0,13995.0,Cash,Paid,13995.0,Bengaluru Indiranagar
+002004,27-11-2026,Peacock Prints,Ceramic Coffee Set,Pantry,1,1299.0,680.0,0.0,1299.0,UPI,Partial,649.5,Bengaluru Indiranagar
+002004,27-11-2026,Peacock Prints,Recycled Kraft Mailers (50pk),Packaging,4,699.0,340.0,0.0,2796.0,UPI,Paid,2796.0,Bengaluru Indiranagar
+002005,14-11-2026,Monsoon Media,Linen Storage Basket,Organization,1,949.0,470.0,0.0,949.0,Card,Paid,949.0,Bengaluru Indiranagar
+002006,04-11-2026,Lotus Wellness,Linen Storage Basket,Organization,3,949.0,470.0,0.0,,UPI,Pending,0.0,Bengaluru Indiranagar
+002007,01-11-2026,Saffron Bistro,Ceramic Coffee Set,Pantry,4,1299.0,680.0,250.0,4946.0,Card,Paid,4946.0,Bengaluru Indiranagar
+002007,01-11-2026,Saffron Bistro,Mechanical Keyboard,Electronics,1,3499.0,2150.0,100.0,3399.0,Card,Paid,3399.0,Bengaluru Indiranagar
+002008,27-11-2026,Peacock Prints,Bamboo Monitor Stand,Desk Accessories,5,1499.0,760.0,200.0,7295.0,Cash,Paid,7295.0,Bengaluru Indiranagar
+002008,27-11-2026,Peacock Prints,Linen Storage Basket,Organization,2,949.0,470.0,200.0,1698.0,Cash,Paid,1698.0,Bengaluru Indiranagar
+002009,21-11-2026,   ,Linen Storage Basket,Organization,2,949.0,470.0,100.0,1798.0,Card,Paid,1798.0,Bengaluru Indiranagar
+002010,18-11-2026,Cedar Design Labs,Hardcover Dot Notebook,Stationery,1,449.0,190.0,250.0,199.0,Cash,Paid,199.0,Bengaluru Indiranagar
+002011,01-11-2026,Peacock Prints,Mechanical Keyboard,Electronics,5,3499.0,2150.0,250.0,17245.0,Card,Paid,17245.0,Bengaluru Indiranagar
+002012,11-11-2026,Saffron Bistro,USB-C Docking Hub,Electronics,3,2799.0,1680.0,0.0,8397.0,Card,Paid,8397.0,Bengaluru Indiranagar
+002013,13-11-2026,Peacock Prints,Ergonomic Desk Chair,Furniture,4,6499.0,4100.0,0.0,25996.0,Cash,Partial,12998.0,Bengaluru Indiranagar
+002014,25-11-2026,Lotus Wellness,Linen Storage Basket,Organization,5,949.0,470.0,0.0,4745.0,Card,Paid,4745.0,Bengaluru Indiranagar
+002015,12-11-2026,Banyan Coworking,Ergonomic Desk Chair,Furniture,5,6499.0,4100.0,200.0,32295.0,UPI,Partial,16147.5,Bengaluru Indiranagar
+002015,12-11-2026,Banyan Coworking,Insulated Steel Flask,Pantry,4,799.0,390.0,0.0,3196.0,UPI,Paid,3196.0,Bengaluru Indiranagar
+002016,15-11-2026,Banyan Coworking,Mechanical Keyboard,Electronics,4,3499.0,2150.0,0.0,13996.0,Cash,Paid,13996.0,Bengaluru Indiranagar
+002017,28-11-2026,Cedar Design Labs,USB-C Docking Hub,Electronics,1,2799.0,1680.0,250.0,2549.0,UPI,Pending,0.0,Bengaluru Indiranagar
+002018,11-11-2026,Kaveri Books,LED Architect Lamp,Lighting,2,1850.0,980.0,0.0,3700.0,UPI,Pending,0.0,Bengaluru Indiranagar
+002018,11-11-2026,Kaveri Books,Recycled Kraft Mailers (50pk),Packaging,5,699.0,340.0,100.0,3395.0,UPI,Paid,3395.0,Bengaluru Indiranagar
+002019,19-11-2026,Deccan Roasters,USB-C Docking Hub,Electronics,3,2799.0,1680.0,0.0,8397.0,UPI,Paid,8397.0,Bengaluru Indiranagar
+002020,23-11-2026,Peacock Prints,Insulated Steel Flask,Pantry,1,799.0,390.0,200.0,599.0,UPI,Paid,599.0,Bengaluru Indiranagar
+002021,25-11-2026,Cedar Design Labs,Bamboo Monitor Stand,Desk Accessories,5,1499.0,760.0,250.0,7245.0,Card,Partial,3622.5,Bengaluru Indiranagar
+002022,18-11-2026,Deccan Roasters,Linen Storage Basket,Organization,1,949.0,470.0,250.0,699.0,Bank Transfer,Partial,349.5,Bengaluru Indiranagar
+002023,17-11-2026,Peacock Prints,Bamboo Monitor Stand,Desk Accessories,5,1499.0,760.0,0.0,7495.0,UPI,Partial,3747.5,Bengaluru Indiranagar
+002024,22-11-2026,Narmada Logistics,USB-C Docking Hub,Electronics,3,2799.0,1680.0,100.0,8297.0,UPI,Paid,8297.0,Bengaluru Indiranagar
+002025,02-11-2026,Cedar Design Labs,Hardcover Dot Notebook,Stationery,1,449.0,190.0,0.0,449.0,UPI,Paid,449.0,Bengaluru Indiranagar
+002025,02-11-2026,Cedar Design Labs,LED Architect Lamp,Lighting,1,1850.0,980.0,0.0,1850.0,UPI,Paid,1850.0,Bengaluru Indiranagar
+002026,16-11-2026,Narmada Logistics,Hardcover Dot Notebook,Stationery,1,449.0,190.0,100.0,349.0,Card,Paid,349.0,Bengaluru Indiranagar
+002027,18-11-2026,Lotus Wellness,Insulated Steel Flask,Pantry,4,799.0,390.0,0.0,3196.0,Card,Paid,3196.0,Bengaluru Indiranagar
+002027,18-11-2026,Lotus Wellness,LED Architect Lamp,Lighting,3,1850.0,980.0,0.0,5550.0,Card,Paid,5550.0,Bengaluru Indiranagar
+002028,12-11-2026,Indigo Interiors,Ceramic Coffee Set,Pantry,4,1299.0,680.0,0.0,5196.0,Cash,Paid,5196.0,Bengaluru Indiranagar
+002029,23-11-2026,Saffron Bistro,Ergonomic Desk Chair,Furniture,2,6499.0,4100.0,0.0,12998.0,Card,Paid,12998.0,Bengaluru Indiranagar
+002030,29-11-2026,Narmada Logistics,Recycled Kraft Mailers (50pk),Packaging,5,699.0,340.0,0.0,3495.0,Bank Transfer,Partial,1747.5,Bengaluru Indiranagar
+002999,28-11-2026,Cedar Design Labs,LED Architect Lamp,Lighting,-1,1850.0,980.0,0.0,-1850.0,Card,Refunded,-1850.0,Bengaluru Indiranagar
+002008,27-11-2026,Peacock Prints,Linen Storage Basket,Organization,2,949.0,470.0,200.0,1698.0,Cash,Paid,1698.0,Bengaluru Indiranagar
