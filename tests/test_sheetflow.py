@@ -423,6 +423,69 @@ class TestAnalyticsInsightsAndReports(unittest.TestCase):
         self.assertIn("Unavailable on filtered views", exec_text)
         self.assertIn("workspace-wide", exec_text.lower())
 
+    def test_gross_profit_consistency_linen_storage_basket_and_hidden_dev_text(self) -> None:
+        sales_files, exp_bytes, inv_bytes = load_demo_bytes()
+        tables = []
+        for name, b in sales_files:
+            t = load_uploaded_file(b, name)
+            t.df = t.df.rename(
+                columns={"Client": "Customer Name", "Total Amount": "Revenue", "Invoice Date": "Order Date"}
+            )
+            tables.append(t)
+        validations = validate_tables(tables, required_columns=[])
+        merged, _ = merge_tables(tables, include_all_columns=True, normalize_headers=True, attach_source_metadata=True)
+        cleaned, _, step = remove_duplicates_step(merged)
+        exp_df = load_uploaded_file(exp_bytes, "expenses.xlsx").df
+        inv_df = load_uploaded_file(inv_bytes, "inventory.xlsx").df
+        mapping = build_default_mapping(cleaned.columns)
+
+        flt = DashboardFilters(products=["Linen Storage Basket"])
+        res = compute_analytics(cleaned, mapping, filters=flt, expenses_df=exp_df, inventory_df=inv_df)
+
+        # Single consistent policy: ALL views exclude Order 002006 (missing revenue, Rs 1,410 cost)
+        expected_gp = 17102.0
+        self.assertAlmostEqual(res.kpis["gross_profit"], expected_gp, places=2)
+        self.assertAlmostEqual(float(res.by_product["Gross Profit"].sum()), expected_gp, places=2)
+        self.assertAlmostEqual(float(res.by_category["Gross Profit"].sum()), expected_gp, places=2)
+        self.assertAlmostEqual(float(res.by_branch_or_source["Gross Profit"].sum()), expected_gp, places=2)
+        self.assertAlmostEqual(float(res.by_period["Gross Profit"].sum()), expected_gp, places=2)
+        self.assertEqual(res.kpis["incomplete_profit_rows"], 1)
+        self.assertTrue(any("Incomplete profit records" in w for w in res.warnings))
+
+        # Verify Excel Executive Summary AND Product Performance sheet agree identically
+        flt_df = cleaned[cleaned["Product"] == "Linen Storage Basket"].copy()
+        miss_sum, _ = inspect_missing_values(flt_df)
+        dup_flt = inspect_duplicates(flt_df, order_id_col="Order ID")
+        opts = ReportOptions(
+            report_title="Linen Storage Basket Check",
+            currency_code="INR",
+            is_filtered_export=True,
+            filter_summary=flt.summary_labels(),
+            duplicates_removed_flag=True,
+        )
+        xlsx_bytes, _ = build_executive_report(
+            flt_df, len(merged), validations, miss_sum, dup_flt, res, [], [step], opts
+        )
+        wb = openpyxl.load_workbook(io.BytesIO(xlsx_bytes))
+        ws_prod = wb["Product Performance"]
+        headers = [ws_prod.cell(row=4, column=c).value for c in range(1, ws_prod.max_column + 1)]
+        gp_col = headers.index("Gross Profit") + 1
+        self.assertAlmostEqual(float(ws_prod.cell(row=5, column=gp_col).value), expected_gp, places=2)
+
+        exec_text = "\n".join(
+            str(cell.value)
+            for row in wb["Executive Summary"].iter_rows()
+            for cell in row
+            if cell.value is not None
+        )
+        self.assertIn("Gross Profit Policy", exec_text)
+        self.assertIn("1 incomplete row(s) excluded", exec_text)
+
+        # Verify no developer config instructions leak into components.py
+        comp_src = (ROOT_DIR / "sheetflow" / "ui" / "components.py").read_text(encoding="utf-8")
+        self.assertNotIn("SHEETFLOW_CONTACT_URL", comp_src)
+        self.assertNotIn("config.py", comp_src)
+
 
 if __name__ == "__main__":
     unittest.main()

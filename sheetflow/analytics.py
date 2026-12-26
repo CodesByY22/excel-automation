@@ -155,12 +155,14 @@ def _group_sales(
 ) -> pd.DataFrame:
     col_out = label_name or group_col
     labels = work[group_col].where(~blank_mask_series(work[group_col]), "Unspecified").astype(str)
+    has_paired = has_cost and ("_rev_paired" in work.columns) and ("_cost_paired" in work.columns)
     temp = pd.DataFrame(
         {
             col_out: labels,
             "_rev": work["_revenue"].fillna(0.0),
             "_qty": work["_qty"].fillna(0.0) if has_qty else 0.0,
-            "_cost": work["_cost"].fillna(0.0) if has_cost else 0.0,
+            "_rev_paired": work["_rev_paired"] if has_paired else 0.0,
+            "_cost_paired": work["_cost_paired"] if has_paired else 0.0,
         }
     )
 
@@ -172,7 +174,8 @@ def _group_sales(
                 Orders=("_oid", "nunique"),
                 Units_Sold=("_qty", "sum"),
                 Total_Revenue=("_rev", "sum"),
-                Total_Cost=("_cost", "sum"),
+                _Paired_Revenue=("_rev_paired", "sum"),
+                Total_Cost=("_cost_paired", "sum"),
             )
             .reset_index()
         )
@@ -183,7 +186,8 @@ def _group_sales(
                 Orders=("_rev", "size"),
                 Units_Sold=("_qty", "sum"),
                 Total_Revenue=("_rev", "sum"),
-                Total_Cost=("_cost", "sum"),
+                _Paired_Revenue=("_rev_paired", "sum"),
+                Total_Cost=("_cost_paired", "sum"),
             )
             .reset_index()
         )
@@ -194,15 +198,19 @@ def _group_sales(
     )
 
     if has_cost:
-        grouped["Gross Profit"] = (grouped["Total_Revenue"] - grouped["Total_Cost"]).round(2)
+        # Consistent policy: Gross Profit, Total Cost, and Gross Margin % use ONLY
+        # rows with both Revenue and Cost present so breakdowns match KPI totals identically.
+        grouped["Gross Profit"] = (grouped["_Paired_Revenue"] - grouped["Total_Cost"]).round(2)
         grouped["Gross Margin %"] = grouped.apply(
-            lambda r: round(r["Gross Profit"] / r["Total_Revenue"] * 100.0, 2)
-            if r["Total_Revenue"]
+            lambda r: round(r["Gross Profit"] / r["_Paired_Revenue"] * 100.0, 2)
+            if r["_Paired_Revenue"]
             else 0.0,
             axis=1,
         )
     else:
         grouped = grouped.drop(columns=["Total_Cost"])
+
+    grouped = grouped.drop(columns=["_Paired_Revenue"])
 
     if not has_qty:
         grouped = grouped.drop(columns=["Units_Sold"])
@@ -327,6 +335,9 @@ def compute_analytics(
     gross_margin_pct = None
     total_cost_val = None
 
+    paired_profit_rows = None
+    incomplete_profit_rows = None
+
     if revenue_source != "Unavailable":
         if has_total_cost:
             work["_cost"] = to_numeric_safe(work[mapping.total_cost])
@@ -339,21 +350,41 @@ def compute_analytics(
             has_cost = True
         else:
             work["_cost"] = pd.Series(float("nan"), index=work.index)
+            work["_rev_paired"] = pd.Series(0.0, index=work.index)
+            work["_cost_paired"] = pd.Series(0.0, index=work.index)
             unavailable["Gross Profit & Margin"] = "Map Unit Purchase Cost (with Quantity) or Total Cost / COGS."
 
         if has_cost:
             valid_pair = work["_revenue"].notna() & work["_cost"].notna()
+            work["_rev_paired"] = work["_revenue"].where(valid_pair, 0.0)
+            work["_cost_paired"] = work["_cost"].where(valid_pair, 0.0)
             rev_for_profit = float(work.loc[valid_pair, "_revenue"].sum())
             total_cost_val = float(work.loc[valid_pair, "_cost"].sum())
             gross_profit = round(rev_for_profit - total_cost_val, 2)
             gross_margin_pct = round(gross_profit / rev_for_profit * 100.0, 2) if rev_for_profit else 0.0
+
+            paired_profit_rows = int(valid_pair.sum())
             missing_cost_rows = int((work["_revenue"].notna() & work["_cost"].isna()).sum())
-            if missing_cost_rows > 0:
+            missing_rev_with_cost_rows = int((work["_revenue"].isna() & work["_cost"].notna()).sum())
+            incomplete_profit_rows = int((~valid_pair).sum())
+            if incomplete_profit_rows > 0:
+                reasons: list[str] = []
+                if missing_rev_with_cost_rows > 0:
+                    reasons.append(f"{missing_rev_with_cost_rows:,} missing revenue")
+                if missing_cost_rows > 0:
+                    reasons.append(f"{missing_cost_rows:,} missing cost")
+                both_missing = incomplete_profit_rows - missing_cost_rows - missing_rev_with_cost_rows
+                if both_missing > 0:
+                    reasons.append(f"{both_missing:,} missing both")
                 warnings.append(
-                    f"Gross profit computed on {int(valid_pair.sum()):,} row(s) with both revenue and cost ({missing_cost_rows:,} row(s) missing cost)."
+                    f"Incomplete profit records: Gross Profit, Total Cost, and Margin use only the "
+                    f"{paired_profit_rows:,} row(s) with both revenue and cost "
+                    f"({incomplete_profit_rows:,} row(s) excluded: {', '.join(reasons)})."
                 )
     else:
         work["_cost"] = pd.Series(float("nan"), index=work.index)
+        work["_rev_paired"] = pd.Series(0.0, index=work.index)
+        work["_cost_paired"] = pd.Series(0.0, index=work.index)
 
     # --- Operating Expenses & Net Profit ---
     expense_source = "Unavailable"
@@ -533,7 +564,8 @@ def compute_analytics(
                     "Period": labels.values,
                     "_rev": work.loc[valid_mask, "_revenue"].fillna(0.0).values,
                     "_qty": work.loc[valid_mask, "_qty"].fillna(0.0).values if has_qty else 0.0,
-                    "_cost": work.loc[valid_mask, "_cost"].fillna(0.0).values if has_cost else 0.0,
+                    "_rev_paired": work.loc[valid_mask, "_rev_paired"].values if has_cost else 0.0,
+                    "_cost_paired": work.loc[valid_mask, "_cost_paired"].values if has_cost else 0.0,
                 }
             )
             if order_col:
@@ -544,7 +576,8 @@ def compute_analytics(
                         Orders=("_oid", "nunique"),
                         Units_Sold=("_qty", "sum"),
                         Total_Revenue=("_rev", "sum"),
-                        Total_Cost=("_cost", "sum"),
+                        _Paired_Revenue=("_rev_paired", "sum"),
+                        Total_Cost=("_cost_paired", "sum"),
                     )
                     .reset_index()
                 )
@@ -555,16 +588,15 @@ def compute_analytics(
                         Orders=("_rev", "size"),
                         Units_Sold=("_qty", "sum"),
                         Total_Revenue=("_rev", "sum"),
-                        Total_Cost=("_cost", "sum"),
+                        _Paired_Revenue=("_rev_paired", "sum"),
+                        Total_Cost=("_cost_paired", "sum"),
                     )
                     .reset_index()
                 )
             by_period = by_period.sort_values("Period").reset_index(drop=True)
             if has_cost:
-                by_period["Gross Profit"] = (by_period["Total_Revenue"] - by_period["Total_Cost"]).round(2)
-                by_period = by_period.drop(columns=["Total_Cost"])
-            else:
-                by_period = by_period.drop(columns=["Total_Cost"])
+                by_period["Gross Profit"] = (by_period["_Paired_Revenue"] - by_period["Total_Cost"]).round(2)
+            by_period = by_period.drop(columns=["_Paired_Revenue", "Total_Cost"])
             if not has_qty:
                 by_period = by_period.drop(columns=["Units_Sold"])
             else:
@@ -660,6 +692,8 @@ def compute_analytics(
         "total_cost": round(total_cost_val, 2) if total_cost_val is not None else None,
         "gross_profit": gross_profit,
         "gross_margin_pct": gross_margin_pct,
+        "paired_profit_rows": paired_profit_rows,
+        "incomplete_profit_rows": incomplete_profit_rows,
         "total_expenses": total_expenses,
         "expenses_scope": expenses_scope,
         "net_profit": net_profit,

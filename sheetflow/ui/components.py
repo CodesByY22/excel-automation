@@ -143,15 +143,13 @@ def render_privacy_notice() -> None:
 
 
 def render_contact_action(sidebar: bool = False) -> None:
-    """Render configurable Request Custom Automation contact button without hardcoded details."""
+    """Render Request Custom Automation button only when CONTACT_URL is configured.
+
+    Never exposes developer environment variable or config file instructions to customers.
+    """
     if CONTACT_URL:
         st.link_button(
             CONTACT_LABEL,
             CONTACT_URL,
             width="stretch" if sidebar else "content",
-        )
-    elif not sidebar:
-        st.caption(
-            f"**{CONTACT_LABEL}:** Configure `SHEETFLOW_CONTACT_URL` (e.g., `mailto:` or booking URL) "
-            "or update `CONTACT_URL` in `config.py`."
         )

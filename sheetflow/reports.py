@@ -435,6 +435,18 @@ def build_executive_report(
                     "Value": "Expenses and inventory datasets are workspace-wide and not filtered by sales criteria.",
                 }
             )
+        incomplete_profit = analytics.kpis.get("incomplete_profit_rows") or 0
+        if incomplete_profit > 0:
+            paired_profit = analytics.kpis.get("paired_profit_rows") or 0
+            quality_rows.append(
+                {
+                    "Item": "Gross Profit Policy",
+                    "Value": (
+                        f"Calculated consistently on {paired_profit:,} paired row(s) with both revenue and cost "
+                        f"({incomplete_profit:,} incomplete row(s) excluded across KPIs and all breakdowns)."
+                    ),
+                }
+            )
         quality_df = pd.DataFrame(quality_rows)
         _, q_end = _write_styled_table(ws, quality_df, start_row=r, start_col=1, header_color=EXCEL_COLORS["accent"])
         r = q_end + 2
