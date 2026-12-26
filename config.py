@@ -7,6 +7,7 @@ limits here without editing application logic or UI templates.
 from __future__ import annotations
 
 from dataclasses import dataclass
+import os
 from typing import Dict
 
 
@@ -20,6 +21,12 @@ APP_HERO_DESCRIPTION = (
     "and generate professional reports from one workspace."
 )
 DEFAULT_WORKSPACE_NAME = "Untitled Workspace"
+
+# --- Optional Custom Automation Contact Action ---
+# Set via environment variable SHEETFLOW_CONTACT_URL (e.g., https://... or mailto:...)
+# or update directly here before deploying for clients. Leave empty to avoid hardcoded links.
+CONTACT_LABEL = os.getenv("SHEETFLOW_CONTACT_LABEL", "Request Custom Automation").strip() or "Request Custom Automation"
+CONTACT_URL = os.getenv("SHEETFLOW_CONTACT_URL", "").strip()
 
 # --- Resource & Safety Limits ---
 MAX_FILE_SIZE_MB = 25

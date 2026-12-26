@@ -10,7 +10,7 @@ from __future__ import annotations
 import streamlit as st
 
 from config import APP_NAME, DEFAULT_CURRENCY_CODE, DEFAULT_WORKSPACE_NAME, NAV_ITEMS
-from sheetflow.ui.components import render_sidebar_brand
+from sheetflow.ui.components import render_contact_action, render_sidebar_brand
 from sheetflow.ui.pages import (
     render_analytics_page,
     render_cleaning_page,
@@ -114,6 +114,8 @@ def main() -> None:
             if st.button("Reset Workspace", width="stretch"):
                 _reset_workspace()
                 st.rerun()
+
+        render_contact_action(sidebar=True)
 
     inject_theme_css(dark_mode=st.session_state.get("dark_mode", False))
 

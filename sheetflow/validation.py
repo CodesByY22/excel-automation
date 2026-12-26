@@ -360,3 +360,46 @@ def identify_invalid_values(
             )
 
     return pd.DataFrame(issues)
+
+
+def detect_category_variants(
+    df: pd.DataFrame,
+    columns: Sequence[str],
+) -> pd.DataFrame:
+    """Read-only detector for likely capitalization or whitespace variants in text columns.
+
+    Never modifies df. Example: 'Mumbai Central' vs '  mumbai central '.
+    """
+    rows: List[dict[str, Any]] = []
+    for col in columns:
+        if col not in df.columns or col in INTERNAL_META_COLS:
+            continue
+        series = df[col]
+        if not (pd.api.types.is_object_dtype(series) or pd.api.types.is_string_dtype(series)):
+            continue
+        non_blank = series.loc[~blank_mask_series(series)].astype(str)
+        if non_blank.empty:
+            continue
+
+        grouped: dict[str, set[str]] = {}
+        counts: dict[str, int] = {}
+        for val in non_blank:
+            key = " ".join(val.strip().lower().split())
+            if not key:
+                continue
+            grouped.setdefault(key, set()).add(val)
+            counts[key] = counts.get(key, 0) + 1
+
+        for key, variants in grouped.items():
+            if len(variants) > 1:
+                sorted_vars = sorted(variants, key=lambda v: (v != v.strip(), v))
+                rows.append(
+                    {
+                        "Column": col,
+                        "Normalized Value": key,
+                        "Variants Found": " | ".join(repr(v) for v in sorted_vars),
+                        "Variant Count": len(variants),
+                        "Affected Rows": counts[key],
+                    }
+                )
+    return pd.DataFrame(rows)

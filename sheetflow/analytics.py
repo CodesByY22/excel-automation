@@ -6,6 +6,7 @@ breakdown tables without fabricating unavailable metrics.
 
 from __future__ import annotations
 
+import calendar
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Sequence
 
@@ -42,6 +43,25 @@ class DashboardFilters:
             ]
         )
 
+    def summary_labels(self) -> List[str]:
+        """Human-readable list of active filter criteria for UI and Excel reports."""
+        parts: List[str] = []
+        if self.date_start is not None or self.date_end is not None:
+            s = self.date_start.strftime("%Y-%m-%d") if self.date_start is not None else "start"
+            e = self.date_end.strftime("%Y-%m-%d") if self.date_end is not None else "end"
+            parts.append(f"Date: {s} to {e}")
+        for label, vals in (
+            ("Product", self.products),
+            ("Category", self.categories),
+            ("Customer", self.customers),
+            ("Branch", self.branches),
+            ("Payment Method", self.payment_methods),
+            ("Source File", self.source_files),
+        ):
+            if vals:
+                parts.append(f"{label}: {', '.join(vals)}")
+        return parts
+
 
 @dataclass
 class PeriodComparison:
@@ -51,6 +71,11 @@ class PeriodComparison:
     previous_revenue: float
     change_amount: float
     change_pct: Optional[float]
+    is_partial_period: bool = False
+    comparison_note: str = ""
+    matched_days: Optional[int] = None
+    matched_prev_revenue: Optional[float] = None
+    matched_change_pct: Optional[float] = None
 
 
 @dataclass
@@ -332,6 +357,7 @@ def compute_analytics(
 
     # --- Operating Expenses & Net Profit ---
     expense_source = "Unavailable"
+    expenses_scope = "unavailable"
     total_expenses = None
     net_profit = None
     if expenses_df is not None and not expenses_df.empty:
@@ -353,12 +379,23 @@ def compute_analytics(
         if exp_col:
             total_expenses = round(float(to_numeric_safe(expenses_df[exp_col]).fillna(0.0).sum()), 2)
             expense_source = f"Separate Expenses dataset ({exp_col})"
+            expenses_scope = "workspace_wide"
     elif mapping.expense and mapping.expense in work.columns:
         total_expenses = round(float(to_numeric_safe(work[mapping.expense]).fillna(0.0).sum()), 2)
         expense_source = f"Column: {mapping.expense}"
+        expenses_scope = "row_level"
 
+    # Never deduct company-wide expenses from a filtered sales subset.
     if gross_profit is not None and total_expenses is not None:
-        net_profit = round(gross_profit - total_expenses, 2)
+        if is_filtered and expenses_scope == "workspace_wide":
+            net_profit = None
+            unavailable["Net Profit"] = (
+                "Unavailable on filtered views because company-wide operating expenses "
+                f"({total_expenses:,.2f}) cannot be accurately allocated to the selected subset. "
+                "Clear filters to view workspace Net Profit."
+            )
+        else:
+            net_profit = round(gross_profit - total_expenses, 2)
     else:
         if total_expenses is None:
             unavailable["Net Profit"] = "Provide an Operating Expense column or separate Expenses dataset (distinct from Gross Profit)."
@@ -386,6 +423,7 @@ def compute_analytics(
 
     # --- Low-Stock Products ---
     low_stock_count = None
+    inventory_scope = "unavailable"
     low_stock_df = pd.DataFrame()
     inv_source = inventory_df if (inventory_df is not None and not inventory_df.empty) else None
     if inv_source is not None:
@@ -402,12 +440,14 @@ def compute_analytics(
             low_mask = s_vals.notna() & (s_vals <= low_stock_threshold)
             low_stock_df = inv_source.loc[low_mask].copy()
             low_stock_count = int(len(low_stock_df))
+            inventory_scope = "workspace_wide"
     elif mapping.stock_on_hand and mapping.stock_on_hand in work.columns:
         s_vals = to_numeric_safe(work[mapping.stock_on_hand])
         low_mask = s_vals.notna() & (s_vals <= low_stock_threshold)
         cols_keep = [c for c in [mapping.product, mapping.category, mapping.stock_on_hand] if c and c in work.columns]
         low_stock_df = work.loc[low_mask, cols_keep].drop_duplicates().copy()
         low_stock_count = int(len(low_stock_df))
+        inventory_scope = "row_level"
     else:
         unavailable["Low-Stock Products"] = "Upload an Inventory dataset or map a Stock on Hand column."
 
@@ -537,17 +577,70 @@ def compute_analytics(
             if revenue_source != "Unavailable" and len(by_period) >= 2:
                 prev_row = by_period.iloc[-2]
                 curr_row = by_period.iloc[-1]
+                prev_label = str(prev_row["Period"])
+                curr_label = str(curr_row["Period"])
                 prev_rev = float(prev_row["Total Revenue"])
                 curr_rev = float(curr_row["Total Revenue"])
                 diff = round(curr_rev - prev_rev, 2)
                 pct = round((diff / prev_rev) * 100.0, 2) if prev_rev else None
+
+                is_partial = False
+                comp_note = ""
+                matched_days: Optional[int] = None
+                matched_prev_rev: Optional[float] = None
+                matched_change_pct: Optional[float] = None
+
+                if period_freq == "Monthly":
+                    curr_dates = valid_dates.loc[labels == curr_label]
+                    prev_dates = valid_dates.loc[labels == prev_label]
+                    if not curr_dates.empty:
+                        yr, mo = int(curr_dates.min().year), int(curr_dates.min().month)
+                        days_in_curr_month = calendar.monthrange(yr, mo)[1]
+                        max_day_curr = int(curr_dates.max().day)
+                        min_day_curr = int(curr_dates.min().day)
+                        if max_day_curr < days_in_curr_month or min_day_curr > 1:
+                            is_partial = True
+                            comp_note = (
+                                f"Partial month: {curr_label} covers days {min_day_curr}–{max_day_curr} "
+                                f"of {days_in_curr_month}"
+                            )
+                            # Compute day-matched comparison when previous month spans the same window.
+                            if not prev_dates.empty:
+                                prev_rev_series = work.loc[valid_mask, "_revenue"].fillna(0.0)
+                                curr_mask = labels == curr_label
+                                prev_match_mask = (labels == prev_label) & (valid_dates.dt.day <= max_day_curr)
+                                if prev_match_mask.any():
+                                    matched_days = max_day_curr
+                                    matched_prev_rev = round(float(prev_rev_series.loc[prev_match_mask].sum()), 2)
+                                    curr_match_rev = round(float(prev_rev_series.loc[curr_mask].sum()), 2)
+                                    if matched_prev_rev:
+                                        matched_change_pct = round(
+                                            (curr_match_rev - matched_prev_rev) / matched_prev_rev * 100.0, 2
+                                        )
+                                        comp_note += (
+                                            f" (like-for-like days 1–{max_day_curr}: "
+                                            f"{'+' if matched_change_pct > 0 else ''}{matched_change_pct:.1f}% vs {prev_label})"
+                                        )
+                elif period_freq == "Weekly":
+                    curr_dates = valid_dates.loc[labels == curr_label]
+                    if not curr_dates.empty:
+                        span_days = int((curr_dates.max() - curr_dates.min()).days) + 1
+                        if span_days < 7:
+                            is_partial = True
+                            comp_note = f"Partial week: {curr_label} has data across {span_days} of 7 days"
+
                 period_comparison = PeriodComparison(
-                    current_period_label=str(curr_row["Period"]),
-                    previous_period_label=str(prev_row["Period"]),
+                    current_period_label=curr_label,
+                    previous_period_label=prev_label,
                     current_revenue=curr_rev,
                     previous_revenue=prev_rev,
                     change_amount=diff,
                     change_pct=pct,
+                    is_partial_period=is_partial,
+                    comparison_note=comp_note,
+                    matched_days=matched_days,
+                    matched_prev_revenue=matched_prev_rev,
+                    matched_change_pct=matched_change_pct,
                 )
     else:
         unavailable["Sales Trends"] = "Map a Date / Order Date column."
@@ -568,12 +661,17 @@ def compute_analytics(
         "gross_profit": gross_profit,
         "gross_margin_pct": gross_margin_pct,
         "total_expenses": total_expenses,
+        "expenses_scope": expenses_scope,
         "net_profit": net_profit,
         "outstanding_payments": outstanding_payments,
         "unpaid_order_count": unpaid_order_count,
         "low_stock_count": low_stock_count,
+        "inventory_scope": inventory_scope,
         "date_start": date_start_str,
         "date_end": date_end_str,
+        "unspecified_customer_rows": int(
+            blank_mask_series(work[mapping.customer]).sum()
+        ) if (mapping.customer and mapping.customer in work.columns) else 0,
     }
 
     return AnalyticsResult(

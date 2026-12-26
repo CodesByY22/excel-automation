@@ -67,6 +67,7 @@ from sheetflow.reports import (
     build_simple_excel_dataset,
 )
 from sheetflow.ui.components import (
+    render_contact_action,
     render_info_card,
     render_insight_row,
     render_kpi_card,
@@ -89,6 +90,7 @@ from sheetflow.utils import (
 )
 from sheetflow.validation import (
     build_column_profile,
+    detect_category_variants,
     identify_invalid_values,
     inspect_duplicates,
     inspect_missing_values,
@@ -125,7 +127,7 @@ def _workspace_pills() -> list[tuple[str, str]]:
             pills.append(("Original Data Preserved", "ok"))
         pills.append((f"{len(st.session_state['active_df']):,} rows", ""))
     else:
-        pills.append(("Local Session", ""))
+        pills.append(("Session-Based Processing", ""))
     return pills
 
 
@@ -158,6 +160,9 @@ def _load_demo_into_session() -> None:
     st.session_state["normalize_headers"] = True
     st.session_state["mapping_confirmed"] = True
     st.session_state["ingest_signature"] = None
+    st.session_state.pop("ws_schema_mode_radio", None)
+    st.session_state.pop("pending_rebuild_changes", None)
+    st.session_state.pop("custom_required_cols", None)
     _rebuild_workspace_data()
     # Map Delhi's renamed headers cleanly if needed via normalized merge; ensure column mapping auto-detects
     df = st.session_state.get("active_df")
@@ -365,7 +370,7 @@ def _make_currency_bar_chart(
 # =====================================================================
 def render_overview_page(navigate: Callable[[str], None]) -> None:
     if not _has_active_data():
-        render_topbar(APP_NAME, APP_TAGLINE, [("Ready", "ok"), ("Local Processing", "")])
+        render_topbar(APP_NAME, APP_TAGLINE, [("Ready", "ok"), ("Session-Based Processing", "")])
         st.markdown(
             f"""
             <div class="sf-hero">
@@ -427,6 +432,7 @@ def render_overview_page(navigate: Callable[[str], None]) -> None:
                 """
             )
         render_privacy_notice()
+        render_contact_action()
         return
 
     # Active workspace overview
@@ -514,7 +520,7 @@ def render_workspace_page(navigate: Callable[[str], None]) -> None:
     with col_up:
         uploaded = st.file_uploader(
             f"Upload Excel or CSV files (up to {MAX_FILE_SIZE_MB} MB each)",
-            type=["xlsx", "xlsm", "csv", "xls"],
+            type=["xlsx", "xlsm", "csv"],
             accept_multiple_files=True,
             key="main_file_uploader",
         )
@@ -630,26 +636,34 @@ def render_workspace_page(navigate: Callable[[str], None]) -> None:
     st.dataframe(pd.DataFrame(file_rows), width="stretch", hide_index=True)
 
     # Per-file advanced settings (worksheet, header row, CSV encoding/delimiter, remove)
+    has_cleaning_work = bool(st.session_state.get("cleaning_history"))
     with st.expander("Adjust worksheet, CSV options, or remove individual files", expanded=False):
         changed_file_opts = False
+        pending_raw_files: Optional[dict[str, dict[str, Any]]] = None
         for fname in list(raw_files.keys()):
             info = raw_files[fname]
             st.markdown(f"**{fname}** ({format_file_size(info['size'])})")
             fc1, fc2, fc3, fc4 = st.columns([1.4, 1.0, 1.0, 0.7])
             is_csv = fname.lower().endswith(".csv")
+            new_sheet_val = info.get("sheet")
+            new_hdr_val = info.get("header_row")
+            new_enc_val = info.get("encoding")
+            new_del_val = info.get("delimiter")
             if not is_csv:
                 sheets, _ = get_excel_sheet_names(info["bytes"], fname)
                 with fc1:
                     if sheets:
                         cur_sheet = info.get("sheet") if info.get("sheet") in sheets else sheets[0]
-                        new_sheet = st.selectbox(
+                        sel_sheet = st.selectbox(
                             "Worksheet",
                             options=sheets,
                             index=sheets.index(cur_sheet),
                             key=f"ws_{fname}",
                         )
-                        if new_sheet != info.get("sheet"):
-                            info["sheet"] = new_sheet
+                        # Compare against the displayed default sheet so merely visiting
+                        # New Workspace when info["sheet"] is None never triggers a rebuild!
+                        if sel_sheet != cur_sheet:
+                            new_sheet_val = sel_sheet
                             changed_file_opts = True
                 with fc2:
                     hdr_val = int(info.get("header_row") or 0)
@@ -662,7 +676,7 @@ def render_workspace_page(navigate: Callable[[str], None]) -> None:
                     )
                     new_hdr_opt = int(new_hdr) if new_hdr > 0 else None
                     if new_hdr_opt != info.get("header_row"):
-                        info["header_row"] = new_hdr_opt
+                        new_hdr_val = new_hdr_opt
                         changed_file_opts = True
             else:
                 with fc1:
@@ -671,7 +685,7 @@ def render_workspace_page(navigate: Callable[[str], None]) -> None:
                     sel_enc = st.selectbox("Encoding", enc_opts, index=enc_opts.index(cur_enc), key=f"enc_{fname}")
                     new_enc = None if sel_enc == "Auto-detect" else sel_enc
                     if new_enc != info.get("encoding"):
-                        info["encoding"] = new_enc
+                        new_enc_val = new_enc
                         changed_file_opts = True
                 with fc2:
                     del_map = {"Auto-detect": None, "Comma (,)": ",", "Semicolon (;)": ";", "Tab (\\t)": "\t", "Pipe (|)": "|"}
@@ -683,21 +697,44 @@ def render_workspace_page(navigate: Callable[[str], None]) -> None:
                         key=f"del_{fname}",
                     )
                     if del_map[sel_del] != info.get("delimiter"):
-                        info["delimiter"] = del_map[sel_del]
+                        new_del_val = del_map[sel_del]
                         changed_file_opts = True
+            if changed_file_opts and pending_raw_files is None:
+                pending_raw_files = {k: dict(v) for k, v in raw_files.items()}
+            if pending_raw_files is not None and fname in pending_raw_files:
+                pending_raw_files[fname].update(
+                    {
+                        "sheet": new_sheet_val,
+                        "header_row": new_hdr_val,
+                        "encoding": new_enc_val,
+                        "delimiter": new_del_val,
+                    }
+                )
             with fc4:
                 st.markdown("<div style='height:1.65rem;'></div>", unsafe_allow_html=True)
                 if st.button("Remove", key=f"rm_{fname}", width="stretch"):
-                    del raw_files[fname]
-                    st.session_state["raw_files"] = raw_files
+                    updated = {k: dict(v) for k, v in raw_files.items() if k != fname}
+                    if has_cleaning_work:
+                        st.session_state["pending_rebuild_changes"] = {
+                            "raw_files": updated,
+                            "reason": f"removing '{fname}'",
+                        }
+                        st.rerun()
+                    st.session_state["raw_files"] = updated
                     _rebuild_workspace_data()
                     st.rerun()
             st.divider()
 
-        if changed_file_opts:
-            st.session_state["raw_files"] = raw_files
-            _rebuild_workspace_data()
-            st.rerun()
+        if changed_file_opts and pending_raw_files is not None:
+            if has_cleaning_work:
+                st.session_state["pending_rebuild_changes"] = {
+                    "raw_files": pending_raw_files,
+                    "reason": "changing worksheet, header row, or CSV parsing options",
+                }
+            else:
+                st.session_state["raw_files"] = pending_raw_files
+                _rebuild_workspace_data()
+                st.rerun()
 
     # --- Merge & Column Validation Settings ---
     st.markdown("#### Column Matching & Combine Settings")
@@ -715,19 +752,25 @@ def render_workspace_page(navigate: Callable[[str], None]) -> None:
             "Choose required columns myself",
             "Allow different columns (keep all files)",
         ]
-        cur_mode = st.session_state.get("schema_mode", mode_opts[0])
+        pending_restore_mode = st.session_state.pop("pending_restore_schema_mode", None)
+        if pending_restore_mode in mode_opts:
+            st.session_state["ws_schema_mode_radio"] = pending_restore_mode
+        elif "ws_schema_mode_radio" not in st.session_state:
+            cur_mode = st.session_state.get("schema_mode", mode_opts[0])
+            st.session_state["ws_schema_mode_radio"] = cur_mode if cur_mode in mode_opts else mode_opts[0]
         new_mode = st.radio(
             "How should columns be matched across files?",
             options=mode_opts,
-            index=mode_opts.index(cur_mode) if cur_mode in mode_opts else 0,
+            label_visibility="visible",
             key="ws_schema_mode_radio",
         )
-        new_req = st.session_state.get("custom_required_cols", all_cols)
+        saved_req = list(st.session_state.get("custom_required_cols", []))
+        new_req = saved_req
         if new_mode == "Choose required columns myself":
             new_req = st.multiselect(
                 "Required columns",
                 options=all_cols,
-                default=[c for c in new_req if c in all_cols] or all_cols,
+                default=[c for c in saved_req if c in all_cols] or all_cols,
             )
     with mc2:
         new_auto = st.checkbox(
@@ -748,22 +791,58 @@ def render_workspace_page(navigate: Callable[[str], None]) -> None:
             value=st.session_state.get("normalize_headers", False),
         )
 
-    if (
+    req_changed = (new_mode == "Choose required columns myself") and (set(new_req) != set(saved_req))
+    settings_changed = (
         new_mode != st.session_state.get("schema_mode")
-        or new_req != st.session_state.get("custom_required_cols", all_cols)
+        or req_changed
         or new_auto != st.session_state.get("auto_detect_header", True)
         or new_strict != st.session_state.get("strict_headers", True)
         or new_extra != st.session_state.get("include_extra_cols", True)
         or new_norm != st.session_state.get("normalize_headers", False)
-    ):
-        st.session_state["schema_mode"] = new_mode
-        st.session_state["custom_required_cols"] = new_req
-        st.session_state["auto_detect_header"] = new_auto
-        st.session_state["strict_headers"] = new_strict
-        st.session_state["include_extra_cols"] = new_extra
-        st.session_state["normalize_headers"] = new_norm
-        _rebuild_workspace_data()
-        st.rerun()
+    )
+    if settings_changed:
+        if has_cleaning_work:
+            st.session_state["pending_rebuild_changes"] = {
+                "schema_mode": new_mode,
+                "custom_required_cols": new_req,
+                "auto_detect_header": new_auto,
+                "strict_headers": new_strict,
+                "include_extra_cols": new_extra,
+                "normalize_headers": new_norm,
+                "reason": "changing column-matching or combine settings",
+            }
+        else:
+            st.session_state["schema_mode"] = new_mode
+            st.session_state["custom_required_cols"] = new_req
+            st.session_state["auto_detect_header"] = new_auto
+            st.session_state["strict_headers"] = new_strict
+            st.session_state["include_extra_cols"] = new_extra
+            st.session_state["normalize_headers"] = new_norm
+            _rebuild_workspace_data()
+            st.rerun()
+
+    # Confirmation guard so cleaning work is NEVER discarded silently.
+    pending_rebuild = st.session_state.get("pending_rebuild_changes")
+    if pending_rebuild:
+        hist_len = len(st.session_state.get("cleaning_history", []))
+        st.warning(
+            f"**Confirm reprocessing:** {pending_rebuild.get('reason', 'These changes')} will reload "
+            f"the raw files and discard your **{hist_len} cleaning step(s)**."
+        )
+        pb1, pb2, _ = st.columns([1.35, 1.0, 2.0])
+        with pb1:
+            if st.button("Apply & Discard Cleaning History", type="primary", width="stretch"):
+                for k, v in pending_rebuild.items():
+                    if k != "reason":
+                        st.session_state[k] = v
+                st.session_state.pop("pending_rebuild_changes", None)
+                _rebuild_workspace_data()
+                st.rerun()
+        with pb2:
+            if st.button("Keep Current Cleaned Data", width="stretch"):
+                st.session_state.pop("pending_rebuild_changes", None)
+                st.session_state["pending_restore_schema_mode"] = st.session_state.get("schema_mode")
+                st.rerun()
 
     for note in st.session_state.get("merge_notes", []):
         st.caption(f"• {note}")
@@ -1110,6 +1189,35 @@ def render_cleaning_page(navigate: Callable[[str], None]) -> None:
 
     # --- 3. Text & Format ---
     with tab_text:
+        dim_cols = [
+            c
+            for c in [mapping.product, mapping.category, mapping.customer, mapping.branch, mapping.payment_method]
+            if c and c in biz_cols
+        ]
+        variant_df = detect_category_variants(active_df, dim_cols or biz_cols)
+        if not variant_df.empty:
+            st.warning(
+                f"Detected **{len(variant_df)}** likely category/label variant group(s) caused by spacing or capitalization differences."
+            )
+            st.dataframe(variant_df, width="stretch", hide_index=True)
+            variant_cols = sorted(variant_df["Column"].unique().tolist())
+            if st.button("Standardize Detected Variants (Trim & Title Case)", type="primary", key="cl_std_variants"):
+                trimmed_df, s_trim = trim_whitespace_step(
+                    active_df, variant_cols, collapse_spaces=True, step_number=len(history) + 1
+                )
+                final_df, s_case = normalize_case_step(
+                    trimmed_df, variant_cols, mode="title", step_number=len(history) + 2
+                )
+                if s_trim.affected_rows > 0:
+                    _push_cleaning_snapshot(active_df, trimmed_df, s_trim)
+                if s_case.affected_rows > 0:
+                    _push_cleaning_snapshot(trimmed_df, final_df, s_case)
+                st.success(
+                    f"Standardized [{', '.join(variant_cols)}] ({s_trim.affected_rows} trimmed, {s_case.affected_rows} re-cased)."
+                )
+                st.rerun()
+            st.divider()
+
         t_col1, t_col2 = st.columns(2)
         with t_col1:
             st.markdown("##### Trim Whitespace")
@@ -1354,6 +1462,19 @@ def render_analytics_page(navigate: Callable[[str], None]) -> None:
     for w in analytics.warnings:
         st.warning(w)
 
+    dim_check_cols = [
+        c
+        for c in [mapping.product, mapping.category, mapping.customer, mapping.branch, mapping.payment_method]
+        if c and c in df.columns
+    ]
+    cat_variants = detect_category_variants(df, dim_check_cols) if dim_check_cols else pd.DataFrame()
+    if not cat_variants.empty:
+        affected_cols = ", ".join(sorted(cat_variants["Column"].unique().tolist()))
+        st.warning(
+            f"Detected **{len(cat_variants)}** capitalization/whitespace variant group(s) in [{affected_cols}]. "
+            "Original values are preserved — standardize them optionally in **Data Cleaning → Text & Format**."
+        )
+
     if analytics.filtered_row_count == 0:
         st.warning("No records match the current filters. Adjust or clear filters above.")
         return
@@ -1412,10 +1533,16 @@ def render_analytics_page(navigate: Callable[[str], None]) -> None:
             unavailable=(kpis["gross_profit"] is None),
         )
     with r2[3]:
+        if kpis["net_profit"] is not None:
+            net_note = f"After {format_currency(kpis['total_expenses'], currency_code)} expenses"
+        elif kpis.get("expenses_scope") == "workspace_wide" and analytics.is_filtered:
+            net_note = "Filtered view — workspace expenses not deducted"
+        else:
+            net_note = "Requires cost + expenses"
         render_kpi_card(
             "Net Profit",
             format_currency(kpis["net_profit"], currency_code) if kpis["net_profit"] is not None else "Unavailable",
-            f"After {format_currency(kpis['total_expenses'], currency_code)} expenses" if kpis["net_profit"] is not None else "Requires cost + expenses",
+            net_note,
             unavailable=(kpis["net_profit"] is None),
         )
 
@@ -1428,21 +1555,41 @@ def render_analytics_page(navigate: Callable[[str], None]) -> None:
             unavailable=(kpis["outstanding_payments"] is None),
         )
     with r3[1]:
+        inv_note = (
+            f"≤ {low_stock_thr} units" + (" (workspace-wide)" if kpis.get("inventory_scope") == "workspace_wide" and analytics.is_filtered else " on hand")
+            if kpis["low_stock_count"] is not None
+            else "Upload inventory file"
+        )
         render_kpi_card(
             "Low-Stock Products",
             f"{kpis['low_stock_count']:,}" if kpis["low_stock_count"] is not None else "Unavailable",
-            f"≤ {low_stock_thr} units on hand" if kpis["low_stock_count"] is not None else "Upload inventory file",
+            inv_note,
             unavailable=(kpis["low_stock_count"] is None),
         )
     with r3[2]:
         pc = analytics.period_comparison
         if pc and pc.change_pct is not None:
-            sign = "+" if pc.change_pct > 0 else ""
-            render_kpi_card(
-                "Period Change",
-                f"{sign}{pc.change_pct:.1f}%",
-                f"{pc.current_period_label} vs {pc.previous_period_label}",
-            )
+            if pc.is_partial_period and pc.matched_change_pct is not None and pc.matched_days is not None:
+                sign = "+" if pc.matched_change_pct > 0 else ""
+                render_kpi_card(
+                    "Period Change (Partial)",
+                    f"{sign}{pc.matched_change_pct:.1f}%",
+                    f"Days 1–{pc.matched_days}: {pc.current_period_label} vs {pc.previous_period_label}",
+                )
+            elif pc.is_partial_period:
+                sign = "+" if pc.change_pct > 0 else ""
+                render_kpi_card(
+                    "Period Change (Partial)",
+                    f"{sign}{pc.change_pct:.1f}%",
+                    pc.comparison_note or f"{pc.current_period_label} vs {pc.previous_period_label}",
+                )
+            else:
+                sign = "+" if pc.change_pct > 0 else ""
+                render_kpi_card(
+                    "Period Change",
+                    f"{sign}{pc.change_pct:.1f}%",
+                    f"{pc.current_period_label} vs {pc.previous_period_label}",
+                )
         else:
             render_kpi_card("Period Change", "Unavailable", "Needs ≥ 2 periods", unavailable=True)
     with r3[3]:
@@ -1602,6 +1749,17 @@ def render_export_page(navigate: Callable[[str], None]) -> None:
         include_src = st.checkbox("Include Source File & Sheet columns", value=True)
 
     export_df = apply_dashboard_filters(active_df, mapping, filters) if use_filtered else active_df.copy()
+    active_filter_labels = filters.summary_labels() if use_filtered else []
+
+    if use_filtered:
+        st.info(
+            f"**Filtered Export Selected:** **{len(export_df):,}** of **{len(active_df):,}** active records.\n\n"
+            f"**Active filters:** {'; '.join(active_filter_labels) if active_filter_labels else 'None'}\n\n"
+            "**Scope note:** Sales metrics reflect only the filtered records. Separate Operating Expenses and "
+            "Inventory datasets are workspace-wide, so **Net Profit** is marked Unavailable on filtered exports."
+        )
+    else:
+        st.caption(f"Export scope: **Complete active dataset ({len(export_df):,} record(s))**.")
 
     # Worksheet toggles
     inc_exec = inc_data = inc_sales = inc_prod = inc_cust = inc_trend = inc_dq = inc_dup = inc_hist = inc_val = True
@@ -1662,8 +1820,9 @@ def render_export_page(navigate: Callable[[str], None]) -> None:
             missing_sum, _ = inspect_missing_values(export_df)
             dup_analysis = inspect_duplicates(export_df, order_id_col=mapping.order_id)
             analytics = compute_analytics(
-                export_df,
+                active_df if use_filtered else export_df,
                 mapping,
+                filters=filters if use_filtered else None,
                 expenses_df=st.session_state.get("expenses_df"),
                 inventory_df=st.session_state.get("inventory_df"),
             )
@@ -1691,6 +1850,7 @@ def render_export_page(navigate: Callable[[str], None]) -> None:
                 include_validation_log=inc_val,
                 duplicates_removed_flag=st.session_state.get("duplicates_removed_flag", False),
                 is_filtered_export=use_filtered,
+                filter_summary=active_filter_labels,
             )
             xlsx_bytes, verified_sheets = build_executive_report(
                 active_df=export_df,
@@ -1718,6 +1878,7 @@ def render_export_page(navigate: Callable[[str], None]) -> None:
         st.error(f"Report generation failed: {exc}")
 
     render_privacy_notice()
+    render_contact_action()
 
 
 # =====================================================================

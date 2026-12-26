@@ -50,42 +50,78 @@ def generate_insights(
             )
         )
 
-    # 2. Customer concentration (top 5 customers)
+    # 2. Customer concentration (top 5 named customers — matches Unique Customers KPI exactly!)
     if not analytics.by_customer.empty and total_rev and total_rev > 0:
-        n_top = min(5, len(analytics.by_customer))
-        if len(analytics.by_customer) >= 3:
-            top_n_rev = float(analytics.by_customer.head(n_top)["Total Revenue"].sum())
+        named_customers = analytics.by_customer[analytics.by_customer["Customer"] != "Unspecified"]
+        unspec_rows = int(kpis.get("unspecified_customer_rows") or 0)
+        unspec_df = analytics.by_customer[analytics.by_customer["Customer"] == "Unspecified"]
+        total_named_count = int(kpis.get("unique_customers") or len(named_customers))
+
+        n_top = min(5, len(named_customers))
+        if len(named_customers) >= 3:
+            top_n_rev = float(named_customers.head(n_top)["Total Revenue"].sum())
             top_share = top_n_rev / total_rev * 100.0
-            severity = "warning" if top_share >= 60.0 and len(analytics.by_customer) >= 6 else "info"
+            severity = "warning" if top_share >= 60.0 and total_named_count >= 6 else "info"
+            ev = f"Combined revenue: {format_currency(top_n_rev, currency_code)} across {total_named_count} named customer(s)."
+            if not unspec_df.empty and unspec_rows > 0:
+                unspec_rev = float(unspec_df["Total Revenue"].sum())
+                ev += f" ({unspec_rows} row(s) with missing customer name = {format_currency(unspec_rev, currency_code)}.)"
             insights.append(
                 BusinessInsight(
                     category="Concentration",
                     severity=severity,
                     headline=f"Top {n_top} customer(s) account for {top_share:.1f}% of revenue.",
-                    evidence=f"Combined revenue: {format_currency(top_n_rev, currency_code)} across {len(analytics.by_customer)} active customer(s).",
+                    evidence=ev,
                 )
             )
 
-    # 3. Period-over-period comparison (only when >= 2 periods exist)
+    # 3. Period-over-period comparison (explicitly qualify partial periods!)
     pc = analytics.period_comparison
     if pc is not None and pc.change_pct is not None:
-        direction = "increased" if pc.change_pct > 0 else ("decreased" if pc.change_pct < 0 else "remained flat")
-        sev = "positive" if pc.change_pct > 0 else ("warning" if pc.change_pct < -5 else "info")
-        insights.append(
-            BusinessInsight(
-                category="Trend",
-                severity=sev,
-                headline=(
+        if pc.is_partial_period:
+            partial_suffix = " (partial period)"
+            if pc.matched_change_pct is not None and pc.matched_days is not None:
+                m_dir = "increased" if pc.matched_change_pct > 0 else ("decreased" if pc.matched_change_pct < 0 else "remained flat")
+                headline = (
+                    f"Like-for-like revenue (days 1–{pc.matched_days}) {m_dir} by {abs(pc.matched_change_pct):.1f}% "
+                    f"in {pc.current_period_label} vs {pc.previous_period_label}{partial_suffix}."
+                )
+                sev = "positive" if pc.matched_change_pct > 0 else ("warning" if pc.matched_change_pct < -5 else "info")
+                ev = (
+                    f"{pc.comparison_note}. Unadjusted full-period totals: "
+                    f"{format_currency(pc.previous_revenue, currency_code)} → {format_currency(pc.current_revenue, currency_code)} "
+                    f"({pc.change_pct:+.1f}%)."
+                )
+            else:
+                direction = "increased" if pc.change_pct > 0 else ("decreased" if pc.change_pct < 0 else "remained flat")
+                headline = (
                     f"Revenue {direction} by {abs(pc.change_pct):.1f}% in {pc.current_period_label} "
-                    f"compared with {pc.previous_period_label}."
-                ),
-                evidence=(
-                    f"{format_currency(pc.previous_revenue, currency_code)} → "
-                    f"{format_currency(pc.current_revenue, currency_code)} "
-                    f"({format_currency(pc.change_amount, currency_code)} change)."
-                ),
+                    f"vs {pc.previous_period_label}{partial_suffix}."
+                )
+                sev = "info"
+                ev = (
+                    f"{pc.comparison_note}. Totals: "
+                    f"{format_currency(pc.previous_revenue, currency_code)} → {format_currency(pc.current_revenue, currency_code)}."
+                )
+            insights.append(BusinessInsight(category="Trend", severity=sev, headline=headline, evidence=ev))
+        else:
+            direction = "increased" if pc.change_pct > 0 else ("decreased" if pc.change_pct < 0 else "remained flat")
+            sev = "positive" if pc.change_pct > 0 else ("warning" if pc.change_pct < -5 else "info")
+            insights.append(
+                BusinessInsight(
+                    category="Trend",
+                    severity=sev,
+                    headline=(
+                        f"Revenue {direction} by {abs(pc.change_pct):.1f}% in {pc.current_period_label} "
+                        f"compared with {pc.previous_period_label}."
+                    ),
+                    evidence=(
+                        f"{format_currency(pc.previous_revenue, currency_code)} → "
+                        f"{format_currency(pc.current_revenue, currency_code)} "
+                        f"({format_currency(pc.change_amount, currency_code)} change)."
+                    ),
+                )
             )
-        )
 
     # 4. Profitability summary
     gross_profit = kpis.get("gross_profit")

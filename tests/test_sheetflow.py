@@ -42,6 +42,7 @@ from sheetflow.utils import (
 )
 from sheetflow.validation import (
     build_column_profile,
+    detect_category_variants,
     identify_invalid_values,
     inspect_duplicates,
     inspect_missing_values,
@@ -347,6 +348,80 @@ class TestAnalyticsInsightsAndReports(unittest.TestCase):
         self.assertEqual(m.order_id, "Order_ID")
         self.assertEqual(m.revenue, "Sales")
         self.assertEqual(m.payment_method, "Payment_Method")
+
+    def test_qa_regressions_filtered_net_profit_customers_variants_partial_period_and_report(self) -> None:
+        sales_files, exp_bytes, inv_bytes = load_demo_bytes()
+        tables = []
+        for name, b in sales_files:
+            t = load_uploaded_file(b, name)
+            t.df = t.df.rename(
+                columns={"Client": "Customer Name", "Total Amount": "Revenue", "Invoice Date": "Order Date"}
+            )
+            tables.append(t)
+        validations = validate_tables(tables, required_columns=[])
+        merged, _ = merge_tables(tables, include_all_columns=True, normalize_headers=True, attach_source_metadata=True)
+        cleaned, _, step = remove_duplicates_step(merged)
+        exp_df = load_uploaded_file(exp_bytes, "expenses.xlsx").df
+        inv_df = load_uploaded_file(inv_bytes, "inventory.xlsx").df
+        mapping = build_default_mapping(cleaned.columns)
+
+        # 1. Full dataset: consistent customer count (12, NOT 13) + partial Dec period detected!
+        full_analytics = compute_analytics(cleaned, mapping, period_freq="Monthly", expenses_df=exp_df, inventory_df=inv_df)
+        self.assertEqual(full_analytics.kpis["unique_customers"], 12)
+        full_insights = generate_insights(full_analytics, inspect_duplicates(cleaned, order_id_col="Order ID"), "INR")
+        conc = [i for i in full_insights if i.category == "Concentration"][0]
+        self.assertIn("12 named customer(s)", conc.evidence)
+        self.assertNotIn("13 active", conc.evidence)
+        self.assertIsNotNone(full_analytics.period_comparison)
+        self.assertTrue(full_analytics.period_comparison.is_partial_period)
+        self.assertEqual(full_analytics.period_comparison.matched_days, 23)
+        trend_ins = [i for i in full_insights if i.category == "Trend"][0]
+        self.assertIn("partial period", trend_ins.headline.lower())
+
+        # 2. Dirty category / branch variants detected read-only
+        snapshot = cleaned.copy()
+        variants = detect_category_variants(cleaned, ["Product", "Branch"])
+        pd.testing.assert_frame_equal(cleaned, snapshot)
+        self.assertFalse(variants.empty)
+        self.assertIn("Branch", set(variants["Column"]))
+        self.assertIn("Product", set(variants["Column"]))
+
+        # 3. Filtered to Ergonomic Desk Chair: Net Profit MUST be None/Unavailable (never -23,280!)
+        flt = DashboardFilters(products=["Ergonomic Desk Chair"])
+        flt_analytics = compute_analytics(cleaned, mapping, filters=flt, expenses_df=exp_df, inventory_df=inv_df)
+        self.assertAlmostEqual(flt_analytics.kpis["gross_profit"], 71220.0, places=2)
+        self.assertIsNone(flt_analytics.kpis["net_profit"])
+        self.assertIn("Net Profit", flt_analytics.unavailable_metrics)
+        self.assertEqual(flt_analytics.kpis["expenses_scope"], "workspace_wide")
+        self.assertEqual(flt_analytics.kpis["inventory_scope"], "workspace_wide")
+
+        # 4. Filtered Excel report records active filters, session-based wording & omits Net Profit
+        flt_df = cleaned[cleaned["Product"] == "Ergonomic Desk Chair"].copy()
+        miss_sum, _ = inspect_missing_values(flt_df)
+        dup_flt = inspect_duplicates(flt_df, order_id_col="Order ID")
+        opts = ReportOptions(
+            report_title="Filtered Test Report",
+            currency_code="INR",
+            is_filtered_export=True,
+            filter_summary=flt.summary_labels(),
+            duplicates_removed_flag=True,
+        )
+        xlsx_bytes, _ = build_executive_report(
+            flt_df, len(merged), validations, miss_sum, dup_flt, flt_analytics, [], [step], opts
+        )
+        wb = openpyxl.load_workbook(io.BytesIO(xlsx_bytes))
+        exec_text = "\n".join(
+            str(cell.value)
+            for row in wb["Executive Summary"].iter_rows()
+            for cell in row
+            if cell.value is not None
+        )
+        self.assertIn("Product: Ergonomic Desk Chair", exec_text)
+        self.assertIn("session-based processing", exec_text.lower())
+        self.assertNotIn("local processing", exec_text.lower())
+        self.assertNotIn("-23280", exec_text)
+        self.assertIn("Unavailable on filtered views", exec_text)
+        self.assertIn("workspace-wide", exec_text.lower())
 
 
 if __name__ == "__main__":

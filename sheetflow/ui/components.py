@@ -7,7 +7,7 @@ from typing import Optional, Sequence
 
 import streamlit as st
 
-from config import APP_NAME, APP_TAGLINE, WORKFLOW_STEPS
+from config import APP_NAME, APP_TAGLINE, CONTACT_LABEL, CONTACT_URL, WORKFLOW_STEPS
 from sheetflow.insights import BusinessInsight
 from sheetflow.ui.styles import svg_icon, svg_logo_mark
 
@@ -129,12 +129,29 @@ def render_privacy_notice() -> None:
         <div class="sf-privacy">
             {svg_icon("lock", "currentColor", 15)}
             <div>
-                <strong>Privacy &amp; Processing:</strong> All calculations run in memory inside your
-                current session with no external APIs or AI services. When run locally, files never
-                leave your machine. If accessed via a public cloud demo (such as Streamlit Community
-                Cloud), avoid uploading confidential customer spreadsheets and reset your workspace when done.
+                <strong>Privacy &amp; Session-Based Processing:</strong> All calculations run in
+                temporary session memory with no external APIs or persistent databases. When run on
+                your own computer, files stay on your machine. When accessed via a cloud deployment
+                (such as Streamlit Community Cloud), processing occurs on Streamlit&rsquo;s cloud
+                servers &mdash; avoid uploading confidential customer spreadsheets to public links
+                and reset your workspace when done.
             </div>
         </div>
         """,
         unsafe_allow_html=True,
     )
+
+
+def render_contact_action(sidebar: bool = False) -> None:
+    """Render configurable Request Custom Automation contact button without hardcoded details."""
+    if CONTACT_URL:
+        st.link_button(
+            CONTACT_LABEL,
+            CONTACT_URL,
+            width="stretch" if sidebar else "content",
+        )
+    elif not sidebar:
+        st.caption(
+            f"**{CONTACT_LABEL}:** Configure `SHEETFLOW_CONTACT_URL` (e.g., `mailto:` or booking URL) "
+            "or update `CONTACT_URL` in `config.py`."
+        )
